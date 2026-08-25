@@ -1,0 +1,879 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="家务打卡">
+<meta name="theme-color" content="#1F3A5F">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>家务打卡</title>
+<style>
+  :root{
+    --navy:#1F3A5F; --navy2:#33567F; --teal:#2A7DA8;
+    --ink:#2b3138; --muted:#7a828c;
+    --line:#dfe4ea; --bg:#f4f6f9; --card:#ffffff;
+    --sh:0 2px 8px rgba(20,30,50,.08);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--ink);font-size:16px;
+    overscroll-behavior-y:none;
+  }
+
+  /* Top header */
+  #top{
+    background:var(--navy);color:#fff;
+    padding:max(12px,env(safe-area-inset-top)) 16px 10px;
+    position:sticky;top:0;z-index:30;
+    box-shadow:0 1px 4px rgba(0,0,0,.15);
+  }
+  .wk-label{
+    display:flex;align-items:center;gap:8px;
+    font-size:14px;font-weight:600;margin-bottom:10px;
+  }
+  .wk-label .grow{flex:1}
+  .wk-btn{
+    background:rgba(255,255,255,.18);color:#fff;border:none;
+    padding:6px 12px;border-radius:8px;font-size:14px;cursor:pointer;
+    display:inline-flex;align-items:center;gap:4px;
+  }
+  .day-pills{
+    display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+  }
+  .day-pills::-webkit-scrollbar{display:none}
+  .day-pill{
+    flex:0 0 auto;min-width:44px;padding:8px 10px;border-radius:12px;
+    background:rgba(255,255,255,.12);color:#cdd8e6;
+    border:1px solid rgba(255,255,255,.15);text-align:center;
+    font-size:12px;font-weight:600;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;gap:2px;
+  }
+  .day-pill.active{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .day-pill.today:not(.active){border-color:#ffd66b;color:#ffd66b}
+  .day-pill .dp-d{font-size:11px;opacity:.9}
+  .day-pill .dp-n{font-size:14px}
+
+  /* Main content */
+  main#content{
+    padding:14px;
+    padding-bottom:calc(76px + env(safe-area-inset-bottom));
+  }
+  .view.hidden{display:none}
+
+  .card{
+    background:var(--card);border-radius:14px;padding:14px;
+    margin-bottom:14px;box-shadow:var(--sh);
+  }
+  .card h3{margin:0 0 10px;font-size:15px;color:var(--navy);font-weight:700}
+  .section-header{
+    font-size:12px;font-weight:700;color:var(--navy);
+    padding:14px 4px 6px;letter-spacing:3px;
+  }
+
+  /* Task row */
+  .taskrow{
+    display:flex;flex-direction:column;gap:6px;
+    padding:12px 14px;background:#fff;border-radius:12px;
+    margin-bottom:8px;box-shadow:var(--sh);cursor:pointer;
+  }
+  .taskrow:active{background:#f6f8fb}
+  .taskrow .tr-top{display:flex;align-items:center;gap:8px}
+  .taskrow .tr-name{flex:1;font-weight:600;font-size:15px;color:var(--ink)}
+  .taskrow .tr-cat{
+    font-size:11px;padding:2px 8px;border-radius:999px;
+    background:#eef2f7;font-weight:600;
+  }
+  .taskrow .tr-pts{
+    font-size:13px;font-weight:700;color:var(--teal);
+    min-width:38px;text-align:right;
+  }
+  .taskrow .tr-chips{display:flex;gap:6px;flex-wrap:wrap;min-height:22px}
+  .chip{
+    display:inline-block;color:#fff;border-radius:6px;
+    font-size:12px;font-weight:700;padding:3px 10px;
+  }
+  .chip-plus{
+    color:#b0b8c4;font-size:12px;padding:3px 10px;
+    border:1px dashed var(--line);border-radius:6px;
+  }
+
+  /* Bottom nav */
+  #bottomnav{
+    position:fixed;bottom:0;left:0;right:0;
+    background:#fff;border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom);
+    display:flex;z-index:40;
+  }
+  #bottomnav button{
+    flex:1;background:none;border:none;padding:10px 0 8px;
+    font-size:12px;color:var(--muted);cursor:pointer;min-height:56px;
+  }
+  #bottomnav button.active{color:var(--teal)}
+  #bottomnav .ni{font-size:20px;margin-bottom:2px;line-height:1}
+  #bottomnav .nl{font-size:11px;font-weight:600}
+
+  /* Bottom sheet */
+  #sheet-backdrop{
+    position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:50;
+  }
+  #sheet-backdrop.hidden,#sheet.hidden{display:none}
+  #sheet{
+    position:fixed;left:0;right:0;bottom:0;background:#fff;
+    border-top-left-radius:18px;border-top-right-radius:18px;
+    z-index:60;padding:6px 0 calc(16px + env(safe-area-inset-bottom));
+    max-height:80vh;overflow-y:auto;
+    animation:sheetUp .22s ease;
+  }
+  @keyframes sheetUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+  .sheet-handle{
+    width:40px;height:4px;background:#d0d4da;border-radius:2px;
+    margin:6px auto 10px;
+  }
+  .sheet-header{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 18px 10px;border-bottom:1px solid var(--line);
+  }
+  .sheet-header h3{margin:0;font-size:16px;color:var(--navy)}
+  .sheet-header button{
+    background:none;border:none;color:var(--teal);
+    font-size:15px;font-weight:600;padding:6px 0;
+  }
+  .sheet-body{padding:4px 18px}
+  .picker-row{
+    display:flex;align-items:center;gap:12px;
+    padding:14px 4px;border-bottom:1px solid #f0f2f5;
+    font-size:16px;cursor:pointer;user-select:none;
+  }
+  .picker-row:last-child{border-bottom:none}
+  .picker-checkbox{
+    width:26px;height:26px;border-radius:50%;
+    border:2px solid var(--line);display:flex;align-items:center;
+    justify-content:center;color:transparent;font-size:14px;font-weight:700;
+    flex-shrink:0;
+  }
+  .picker-row.checked .picker-checkbox{
+    background:var(--teal);border-color:var(--teal);color:#fff;
+  }
+  .picker-dot{width:12px;height:12px;border-radius:50%;flex-shrink:0}
+  .picker-name{flex:1}
+  .sheet-footer{padding:10px 18px 0;text-align:center}
+
+  /* Roster chips (in More) */
+  #roster{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+  .pchip{
+    display:inline-flex;align-items:center;gap:6px;color:#fff;
+    border-radius:999px;padding:6px 8px 6px 14px;
+    font-size:13px;font-weight:600;
+  }
+  .pchip button{
+    background:rgba(255,255,255,.3);border:none;color:#fff;
+    border-radius:50%;width:20px;height:20px;cursor:pointer;
+    font-size:12px;line-height:1;padding:0;min-height:0;
+  }
+
+  /* Form */
+  .row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  input,select,button{font-family:inherit;font-size:15px}
+  input[type=text],input[type=number],input[type=date],select{
+    border:1px solid var(--line);border-radius:10px;
+    padding:10px 12px;background:#fff;color:var(--ink);
+    -webkit-appearance:none;appearance:none;
+  }
+  input[type=text],input[type=number]{flex:1;min-width:0}
+  button.btn{
+    background:var(--navy);color:#fff;border:none;border-radius:10px;
+    padding:10px 16px;font-weight:600;cursor:pointer;min-height:44px;
+  }
+  button.btn.ghost{background:#fff;color:var(--navy);border:1px solid var(--line)}
+  button.btn.primary{background:var(--teal)}
+  button.btn.danger{background:#fff;color:#c0392b;border:1px solid #f0d0cc}
+  button.btn.block{width:100%;margin-top:8px}
+  .muted{color:var(--muted);font-size:13px;line-height:1.6}
+
+  /* Tweaks */
+  .tweak-row{
+    display:flex;align-items:center;gap:8px;padding:10px 0;
+    border-bottom:1px solid #f0f2f5;font-size:14px;
+  }
+  .tweak-row:last-child{border-bottom:none}
+  .tweak-row .tw-name{flex:1;font-size:14px;padding:6px 8px}
+  input.tw-name{border:1px solid var(--line);border-radius:8px}
+  .tweak-row .tw-pts{width:56px;text-align:center;padding:6px 4px;font-size:14px}
+  .tweak-row .tw-cat{width:74px;font-size:12px;padding:6px 4px}
+  .tweak-row .tw-del{
+    background:none;color:#c0392b;border:none;padding:4px 8px;
+    min-height:0;font-size:16px;cursor:pointer;
+  }
+
+  /* Week view */
+  .bars{display:flex;flex-direction:column;gap:10px}
+  .barrow{display:flex;align-items:center;gap:10px}
+  .barlabel{
+    width:64px;font-weight:600;font-size:13px;
+    display:flex;align-items:center;gap:6px;flex-shrink:0;
+  }
+  .pdot{width:10px;height:10px;border-radius:50%;display:inline-block}
+  .bartrack{flex:1;background:#eef1f5;border-radius:6px;height:20px;overflow:hidden}
+  .barfill{height:100%;border-radius:6px;transition:width .3s}
+  .barval{
+    width:96px;text-align:right;font-size:12px;color:var(--muted);
+    flex-shrink:0;
+  }
+  .daysum{
+    padding:10px 0;border-bottom:1px solid #f0f2f5;font-size:14px;
+  }
+  .daysum:last-child{border-bottom:none}
+  .daysum-hd{font-weight:700;color:var(--navy);margin-bottom:4px;font-size:13px}
+  .daysum-item{
+    display:inline-block;margin-right:12px;font-size:13px;font-weight:600;
+  }
+  .empty-hint{
+    text-align:center;color:var(--muted);padding:30px 20px;font-size:14px;
+  }
+
+  /* Toast */
+  #toast{
+    position:fixed;bottom:84px;left:50%;
+    transform:translateX(-50%) translateY(10px);
+    background:rgba(30,40,55,.94);color:#fff;
+    padding:10px 20px;border-radius:22px;font-size:14px;
+    opacity:0;transition:.22s;pointer-events:none;z-index:80;
+    max-width:88vw;text-align:center;
+  }
+  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* Hidden date input trigger */
+  #weekpicker{
+    position:absolute;opacity:0;pointer-events:none;
+    left:0;top:0;width:1px;height:1px;
+  }
+</style>
+</head>
+<body>
+
+<header id="top">
+  <div class="wk-label">
+    <span id="weeklabel">本周（周一）—</span>
+    <span class="grow"></span>
+    <button class="wk-btn" id="btn-pickweek">📅 换周</button>
+    <input type="date" id="weekpicker">
+  </div>
+  <div class="day-pills" id="daypills"></div>
+</header>
+
+<main id="content">
+
+  <section id="view-today" class="view">
+    <div id="taskgroups"></div>
+  </section>
+
+  <section id="view-week" class="view hidden">
+    <div id="weekbody"></div>
+  </section>
+
+  <section id="view-more" class="view hidden">
+    <div class="card">
+      <h3>成员</h3>
+      <div id="roster"></div>
+      <div class="row">
+        <input type="text" id="personinput" placeholder="姓名/代号（回车添加）">
+        <button class="btn" id="addpersonbtn">添加</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>本周任务与分值</h3>
+      <p class="muted">直接改分值/类别即可；「其他」区的任务可删除。</p>
+      <div id="tasktweaks"></div>
+    </div>
+
+    <div class="card">
+      <h3>临时任务（本周有效）</h3>
+      <div class="row">
+        <input type="text" id="adhocname" placeholder="任务名称（如：倒垃圾）">
+      </div>
+      <div class="row">
+        <input type="number" id="adhocpoints" placeholder="分值" min="0">
+        <select id="adhoccat"></select>
+      </div>
+      <button class="btn primary block" id="addadhocbtn">＋ 添加临时任务</button>
+    </div>
+
+    <div class="card">
+      <h3>导出 / 新的一周</h3>
+      <button class="btn primary block" id="exportbtn">📤 导出本周 Excel</button>
+      <button class="btn ghost block" id="newweekbtn">＋ 开始新的一周</button>
+      <p class="muted">导出的 Excel → 分享到电脑 → 用 HTML 版「📥 导入 Excel」→「导入到历史」即可累计。</p>
+    </div>
+
+    <div class="card">
+      <h3>关于</h3>
+      <p class="muted">
+        单机版每日打卡工具。数据存在本机浏览器，请每周导出备份。<br>
+        默认 19 项任务与「家务分工记录器.html」一致。
+      </p>
+    </div>
+  </section>
+
+</main>
+
+<nav id="bottomnav">
+  <button data-view="today" class="active">
+    <div class="ni">📝</div>
+    <div class="nl">今日</div>
+  </button>
+  <button data-view="week">
+    <div class="ni">📊</div>
+    <div class="nl">本周</div>
+  </button>
+  <button data-view="more">
+    <div class="ni">⚙️</div>
+    <div class="nl">更多</div>
+  </button>
+</nav>
+
+<div id="sheet-backdrop" class="hidden"></div>
+<div id="sheet" class="hidden" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-header">
+    <h3 id="sheet-title">选择完成人</h3>
+    <button id="sheet-close">完成</button>
+  </div>
+  <div class="sheet-body" id="sheet-body"></div>
+  <div class="sheet-footer">
+    <p class="muted">多选 = 平分该项分值</p>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+(function(){
+  const DAYS = ["周一","周二","周三","周四","周五","周六","周日"];
+  const DAYS_SHORT = ["一","二","三","四","五","六","日"];
+  const CATS = ["做饭","清洁","接送","孩子","用餐","其他"];
+  const CAT_COLOR = {
+    "做饭":"#E0A53C","清洁":"#6FAE6A","接送":"#2A7DA8",
+    "孩子":"#A87CC8","用餐":"#C96A52","其他":"#7a828c"
+  };
+  const PALETTE = ["#2A7DA8","#C96A52","#6FAE6A","#A87CC8","#E0A53C","#4C9F9E","#B04E70","#5C7CBF"];
+
+  const DEFAULT_TASKS = [
+    ["AM","做早饭",7,"做饭"], ["AM","穿衣服",3,"孩子"],
+    ["AM","洗碗机（餐具取/放）",4,"清洁"], ["AM","吃早饭（看手机=0）",4,"用餐"],
+    ["AM","lunchbox + water bottle",3,"做饭"], ["AM","收拾厨房/餐桌",3,"清洁"],
+    ["AM","刷牙/洗脸",2,"孩子"], ["AM","穿鞋，上车，带饭盒",2,"接送"],
+    ["AM","drop off",4,"接送"], ["AM","准备午饭（预制菜=3）",7,"做饭"],
+    ["PM","pick up",2,"接送"], ["PM","做晚饭",7,"做饭"],
+    ["PM","吃晚饭（看手机=0）",5,"用餐"], ["PM","收拾厨房/餐桌",6,"清洁"],
+    ["PM","帮孩子洗澡",4,"孩子"], ["PM","陪孩子学习（看手机=0）",7,"孩子"],
+    ["PM","陪孩子玩（看手机=0）",7,"孩子"], ["PM","监督孩子刷牙",2,"孩子"],
+    ["PM","哄睡",6,"孩子"]
+  ];
+
+  let uid = 1;
+  const newId = () => "t" + (uid++);
+
+  function freshTasks() {
+    return DEFAULT_TASKS.map(([p,n,pt,c]) => ({
+      id: newId(), period: p, name: n, points: pt, category: c, adhoc: false
+    }));
+  }
+
+  function pad2(n){ return String(n).padStart(2,"0"); }
+  function isoLocal(d){
+    return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+  }
+  function parseIso(s){ return new Date(s + "T00:00:00"); }
+  function mondayOf(d){
+    const x = new Date(d);
+    const dow = (x.getDay() + 6) % 7;
+    x.setDate(x.getDate() - dow);
+    return isoLocal(x);
+  }
+  function thisMonday(){ return mondayOf(new Date()); }
+  function addDays(iso, n){
+    const d = parseIso(iso);
+    d.setDate(d.getDate() + n);
+    return isoLocal(d);
+  }
+  function dayIndexOf(iso, monday){
+    const a = parseIso(iso), b = parseIso(monday);
+    return Math.round((a - b) / 86400000);
+  }
+
+  // ---- state ----
+  let state = {
+    week: thisMonday(),
+    people: ["ZZ", "XO"],
+    tasks: freshTasks(),
+    assign: {}
+  };
+  let ui = { view: "today", currentDay: (new Date().getDay() + 6) % 7 };
+
+  const LS_STATE = "chore_recorder_state";
+  const LS_UI = "chore_recorder_ui";
+
+  function safeLS(fn, dflt){ try{ return fn(); }catch(e){ return dflt; } }
+  function saveState(){ safeLS(() => localStorage.setItem(LS_STATE, JSON.stringify(state))); }
+  function saveUi(){ safeLS(() => localStorage.setItem(LS_UI, JSON.stringify(ui))); }
+  function loadAll(){
+    const s = safeLS(() => localStorage.getItem(LS_STATE), null);
+    if (s){ try{ state = JSON.parse(s); fixState(); }catch(e){} }
+    const u = safeLS(() => localStorage.getItem(LS_UI), null);
+    if (u){ try{ Object.assign(ui, JSON.parse(u)); }catch(e){} }
+  }
+  function fixState(){
+    if (!state.people) state.people = [];
+    if (!state.tasks || !state.tasks.length) state.tasks = freshTasks();
+    if (!state.assign) state.assign = {};
+    const maxId = state.tasks.reduce((m,t) => Math.max(m, parseInt(String(t.id).slice(1)) || 0), 0);
+    uid = maxId + 1;
+  }
+
+  // ---- assign ----
+  function cellPeople(tid, day){
+    return (state.assign[tid] && state.assign[tid][day]) || [];
+  }
+  function toggleCell(tid, day, name){
+    if (!state.assign[tid]) state.assign[tid] = {};
+    if (!state.assign[tid][day]) state.assign[tid][day] = [];
+    const arr = state.assign[tid][day];
+    const i = arr.indexOf(name);
+    if (i >= 0) arr.splice(i, 1); else arr.push(name);
+    saveState();
+  }
+
+  // ---- scoring ----
+  function computeStats(){
+    const per = {}, perDay = {}, perCat = {};
+    state.people.forEach(n => { per[n] = 0; perDay[n] = [0,0,0,0,0,0,0]; });
+    CATS.forEach(c => perCat[c] = {});
+    let grand = 0;
+    state.tasks.forEach(t => {
+      const pts = Number(t.points) || 0;
+      for (let d = 0; d < 7; d++){
+        const ppl = cellPeople(t.id, d).filter(n => state.people.includes(n));
+        if (!ppl.length) continue;
+        const share = pts / ppl.length;
+        ppl.forEach(n => {
+          per[n] = (per[n] || 0) + share;
+          if (!perDay[n]) perDay[n] = [0,0,0,0,0,0,0];
+          perDay[n][d] += share;
+          const cat = t.category || "其他";
+          if (!perCat[cat]) perCat[cat] = {};
+          perCat[cat][n] = (perCat[cat][n] || 0) + share;
+          grand += share;
+        });
+      }
+    });
+    return { per, perDay, perCat, grand };
+  }
+
+  function colorFor(name){
+    const i = state.people.indexOf(name);
+    return PALETTE[(i < 0 ? 0 : i) % PALETTE.length];
+  }
+
+  // ---- rendering: header ----
+  function renderHeader(){
+    document.getElementById("weeklabel").textContent = `本周（周一）${state.week}`;
+    const pills = document.getElementById("daypills");
+    pills.innerHTML = "";
+    const today = isoLocal(new Date());
+    for (let d = 0; d < 7; d++){
+      const iso = addDays(state.week, d);
+      const btn = document.createElement("button");
+      btn.className = "day-pill" + (d === ui.currentDay ? " active" : "") + (iso === today ? " today" : "");
+      btn.innerHTML = `<div class="dp-d">${DAYS_SHORT[d]}</div><div class="dp-n">${iso.slice(5)}</div>`;
+      btn.onclick = () => { ui.currentDay = d; saveUi(); renderHeader(); renderToday(); };
+      pills.appendChild(btn);
+    }
+  }
+
+  // ---- rendering: today ----
+  function renderToday(){
+    const groups = document.getElementById("taskgroups");
+    groups.innerHTML = "";
+    const dayIdx = ui.currentDay;
+    let any = false;
+    [["AM","上午"],["PM","下午"],["其他","其他"]].forEach(([period, label]) => {
+      const list = state.tasks.filter(t => t.period === period);
+      if (!list.length) return;
+      any = true;
+      const h = document.createElement("div");
+      h.className = "section-header";
+      h.textContent = label;
+      groups.appendChild(h);
+      list.forEach(t => {
+        const row = document.createElement("div");
+        row.className = "taskrow";
+        const ppl = cellPeople(t.id, dayIdx).filter(n => state.people.includes(n));
+        const chips = ppl.length
+          ? ppl.map(n => `<span class="chip" style="background:${colorFor(n)}">${escapeHtml(n)}</span>`).join("")
+          : `<span class="chip-plus">＋ 选择完成人</span>`;
+        row.innerHTML = `
+          <div class="tr-top">
+            <span class="tr-name">${escapeHtml(t.name)}</span>
+            <span class="tr-cat" style="color:${CAT_COLOR[t.category] || '#666'}">${escapeHtml(t.category || '其他')}</span>
+            <span class="tr-pts">${t.points}分</span>
+          </div>
+          <div class="tr-chips">${chips}</div>
+        `;
+        row.onclick = () => openPicker(t, dayIdx);
+        groups.appendChild(row);
+      });
+    });
+    if (!any){
+      groups.innerHTML = '<div class="empty-hint">还没有任务。到「更多」里添加。</div>';
+    }
+  }
+
+  // ---- picker ----
+  function openPicker(task, dayIdx){
+    if (!state.people.length){
+      toast("请先在「更多」里添加成员");
+      switchView("more");
+      return;
+    }
+    const sheet = document.getElementById("sheet");
+    const backdrop = document.getElementById("sheet-backdrop");
+    const body = document.getElementById("sheet-body");
+    document.getElementById("sheet-title").textContent = task.name;
+    body.innerHTML = "";
+    const current = cellPeople(task.id, dayIdx).slice();
+    state.people.forEach(n => {
+      const row = document.createElement("div");
+      row.className = "picker-row" + (current.includes(n) ? " checked" : "");
+      row.innerHTML = `
+        <div class="picker-checkbox">✓</div>
+        <div class="picker-dot" style="background:${colorFor(n)}"></div>
+        <div class="picker-name">${escapeHtml(n)}</div>
+      `;
+      row.onclick = () => {
+        toggleCell(task.id, dayIdx, n);
+        row.classList.toggle("checked");
+      };
+      body.appendChild(row);
+    });
+    sheet.classList.remove("hidden");
+    backdrop.classList.remove("hidden");
+  }
+  function closePicker(){
+    document.getElementById("sheet").classList.add("hidden");
+    document.getElementById("sheet-backdrop").classList.add("hidden");
+    renderToday();
+  }
+
+  // ---- more: roster ----
+  function renderRoster(){
+    const box = document.getElementById("roster");
+    box.innerHTML = "";
+    if (!state.people.length){
+      box.innerHTML = '<span class="muted">还没有成员</span>';
+      return;
+    }
+    state.people.forEach(name => {
+      const chip = document.createElement("span");
+      chip.className = "pchip";
+      chip.style.background = colorFor(name);
+      chip.innerHTML = `<span>${escapeHtml(name)}</span><button title="移除">×</button>`;
+      chip.querySelector("button").onclick = () => removePerson(name);
+      box.appendChild(chip);
+    });
+  }
+  function addPerson(name){
+    name = (name || "").trim();
+    if (!name){ return; }
+    if (state.people.includes(name)){ toast("已存在"); return; }
+    state.people.push(name);
+    saveState();
+    renderRoster();
+    renderToday();
+  }
+  function removePerson(name){
+    if (!confirm(`移除「${name}」？该成员在本周所有任务中的记录也会一并清除。`)) return;
+    state.people = state.people.filter(n => n !== name);
+    Object.keys(state.assign).forEach(tid => {
+      Object.keys(state.assign[tid]).forEach(d => {
+        state.assign[tid][d] = state.assign[tid][d].filter(n => n !== name);
+      });
+    });
+    saveState();
+    renderRoster();
+    renderToday();
+  }
+
+  // ---- more: task tweaks ----
+  function renderTweaks(){
+    const box = document.getElementById("tasktweaks");
+    box.innerHTML = "";
+    state.tasks.forEach(t => {
+      const row = document.createElement("div");
+      row.className = "tweak-row";
+      const nameCell = t.adhoc
+        ? `<input type="text" class="tw-name" value="${escapeHtml(t.name)}">`
+        : `<span class="tw-name">${escapeHtml(t.name)}</span>`;
+      row.innerHTML = `${nameCell}
+        <input type="number" min="0" class="tw-pts" value="${t.points}">
+        <select class="tw-cat">${CATS.map(c => `<option value="${c}"${c===t.category?' selected':''}>${c}</option>`).join("")}</select>
+        ${t.adhoc ? '<button class="tw-del" title="删除">✕</button>' : ''}`;
+      const nInput = row.querySelector('input.tw-name');
+      if (nInput) nInput.onchange = () => { t.name = nInput.value.trim() || t.name; saveState(); renderToday(); };
+      row.querySelector('.tw-pts').onchange = e => {
+        t.points = Number(e.target.value) || 0; saveState(); renderToday();
+      };
+      row.querySelector('.tw-cat').onchange = e => {
+        t.category = e.target.value; saveState(); renderToday();
+      };
+      const del = row.querySelector('.tw-del');
+      if (del) del.onclick = () => {
+        if (!confirm(`删除「${t.name}」？`)) return;
+        state.tasks = state.tasks.filter(x => x.id !== t.id);
+        delete state.assign[t.id];
+        saveState();
+        renderTweaks();
+        renderToday();
+      };
+      box.appendChild(row);
+    });
+  }
+  function addAdhoc(name, points, cat){
+    state.tasks.push({
+      id: newId(), period: "其他",
+      name: name.trim() || "（补充任务）",
+      points: Number(points) || 0,
+      category: cat || "其他",
+      adhoc: true
+    });
+    saveState();
+    renderTweaks();
+    renderToday();
+  }
+
+  // ---- week view ----
+  function renderWeek(){
+    const s = computeStats();
+    const box = document.getElementById("weekbody");
+    const order = [...state.people].sort((a,b) => (s.per[b]||0) - (s.per[a]||0));
+    const max = Math.max(1, ...state.people.map(n => s.per[n] || 0));
+
+    let html = `<div class="card"><h3>本周得分 · 累计 ${s.grand.toFixed(1)} 分</h3>`;
+    if (!state.people.length){
+      html += '<p class="muted">还没有成员。</p></div>';
+    } else {
+      html += '<div class="bars">';
+      order.forEach(n => {
+        const v = s.per[n] || 0;
+        const pct = s.grand ? (v / s.grand * 100) : 0;
+        html += `<div class="barrow">
+          <div class="barlabel"><span class="pdot" style="background:${colorFor(n)}"></span>${escapeHtml(n)}</div>
+          <div class="bartrack"><div class="barfill" style="width:${max?v/max*100:0}%;background:${colorFor(n)}"></div></div>
+          <div class="barval">${v.toFixed(1)}分 · ${pct.toFixed(0)}%</div>
+        </div>`;
+      });
+      html += '</div></div>';
+    }
+
+    html += `<div class="card"><h3>逐日汇总</h3>`;
+    const today = isoLocal(new Date());
+    for (let d = 0; d < 7; d++){
+      const iso = addDays(state.week, d);
+      const isToday = iso === today;
+      html += `<div class="daysum">
+        <div class="daysum-hd">${DAYS[d]} · ${iso.slice(5)}${isToday ? ' · 今天' : ''}</div>`;
+      let anyOnDay = false;
+      order.forEach(n => {
+        const v = s.perDay[n] ? s.perDay[n][d] : 0;
+        if (v > 0){
+          anyOnDay = true;
+          html += `<span class="daysum-item" style="color:${colorFor(n)}">${escapeHtml(n)} ${v.toFixed(1)}</span>`;
+        }
+      });
+      if (!anyOnDay) html += '<span class="muted">—</span>';
+      html += `</div>`;
+    }
+    html += `</div>`;
+
+    box.innerHTML = html;
+  }
+
+  // ---- export ----
+  function exportExcel(){
+    if (typeof XLSX === "undefined"){
+      toast("Excel 引擎未加载,请连网后重试");
+      return;
+    }
+    const s = computeStats();
+    const order = [...state.people].sort((a,b) => (s.per[b]||0) - (s.per[a]||0));
+    const aoa = [];
+    aoa.push([`家庭家务分工记录  ·  本周(周一): ${state.week}`]);
+    aoa.push(["成员: " + state.people.join("、")]);
+    aoa.push([]);
+    aoa.push(["时段","分值","任务","类别",...DAYS]);
+    const sec = { "AM":"上午","PM":"下午","其他":"其他" };
+    ["AM","PM","其他"].forEach(p => {
+      state.tasks.filter(t => t.period === p).forEach(t => {
+        const days = [];
+        for (let d = 0; d < 7; d++)
+          days.push(cellPeople(t.id, d).filter(n => state.people.includes(n)).join("、"));
+        aoa.push([sec[p], t.points, t.name, t.category, ...days]);
+      });
+    });
+    aoa.push([]);
+    aoa.push(["—— 本周汇总 ——"]);
+    aoa.push(["成员","总分","占比",...DAYS]);
+    order.forEach(n => {
+      const pct = s.grand ? (s.per[n] / s.grand) : 0;
+      aoa.push([n, round1(s.per[n]), Math.round(pct*1000)/10 + "%", ...(s.perDay[n]||[]).map(round1)]);
+    });
+    aoa.push([]);
+    aoa.push(["—— 按类别 ——", ...order]);
+    CATS.forEach(c => {
+      const row = s.perCat[c] || {};
+      if (!order.some(n => (row[n] || 0) > 0)) return;
+      aoa.push([c, ...order.map(n => round1(row[n]||0))]);
+    });
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"] = [{wch:8},{wch:7},{wch:26},{wch:8}, ...DAYS.map(() => ({wch:12}))];
+    XLSX.utils.book_append_sheet(wb, ws, "记录");
+    const wsd = XLSX.utils.aoa_to_sheet([["__CHORE_JSON__"], [JSON.stringify(state)]]);
+    XLSX.utils.book_append_sheet(wb, wsd, "_data");
+    XLSX.writeFile(wb, `家务记录_${state.week}.xlsx`);
+    toast("已导出 Excel");
+  }
+
+  // ---- new week ----
+  function newWeek(){
+    if (!confirm("开始新的一周？建议先「导出本周 Excel」备份。\n将清空所有打卡记录（成员和任务保留，临时任务会移除）。")) return;
+    state.assign = {};
+    state.tasks = state.tasks.filter(t => !t.adhoc);
+    state.week = thisMonday();
+    ui.currentDay = (new Date().getDay() + 6) % 7;
+    saveState(); saveUi();
+    renderHeader(); renderToday(); renderTweaks();
+    switchView("today");
+    toast("已开始新的一周");
+  }
+
+  // ---- week picker ----
+  function openWeekPicker(){
+    const inp = document.getElementById("weekpicker");
+    inp.value = state.week;
+    if (typeof inp.showPicker === "function"){
+      try{ inp.showPicker(); return; }catch(e){}
+    }
+    inp.focus(); inp.click();
+  }
+  function onWeekPicked(chosen){
+    if (!chosen) return;
+    const monday = mondayOf(parseIso(chosen));
+    if (monday !== state.week){
+      const hasData = Object.keys(state.assign).some(tid =>
+        Object.values(state.assign[tid] || {}).some(a => a && a.length));
+      if (hasData){
+        if (!confirm(`切换到 ${monday} 那一周？\n当前有未导出的记录，切换后日期会错位。建议先导出。\n继续吗？`)) return;
+      }
+      state.week = monday;
+    }
+    ui.currentDay = Math.max(0, Math.min(6, dayIndexOf(chosen, monday)));
+    saveState(); saveUi();
+    renderHeader(); renderToday();
+  }
+
+  // ---- view switch ----
+  function switchView(v){
+    ui.view = v; saveUi();
+    document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
+    const target = document.getElementById("view-" + v);
+    if (target) target.classList.remove("hidden");
+    document.querySelectorAll("#bottomnav button").forEach(b => {
+      b.classList.toggle("active", b.dataset.view === v);
+    });
+    if (v === "week") renderWeek();
+    if (v === "more"){ renderRoster(); renderTweaks(); }
+  }
+
+  // ---- utils ----
+  function round1(v){ return Math.round((v||0)*10)/10; }
+  function escapeHtml(s){
+    return String(s == null ? "" : s).replace(/[&<>"]/g, c => (
+      {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]
+    ));
+  }
+  let toastT;
+  function toast(msg){
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastT);
+    toastT = setTimeout(() => el.classList.remove("show"), 1800);
+  }
+
+  // ---- init ----
+  function init(){
+    loadAll();
+    renderHeader();
+    renderToday();
+    switchView(ui.view || "today");
+
+    document.querySelectorAll("#bottomnav button").forEach(b => {
+      b.onclick = () => switchView(b.dataset.view);
+    });
+
+    document.getElementById("addpersonbtn").onclick = () => {
+      const inp = document.getElementById("personinput");
+      addPerson(inp.value); inp.value = "";
+    };
+    document.getElementById("personinput").onkeydown = e => {
+      if (e.key === "Enter"){ addPerson(e.target.value); e.target.value = ""; }
+    };
+
+    const cat = document.getElementById("adhoccat");
+    CATS.forEach(c => {
+      const o = document.createElement("option");
+      o.value = c; o.textContent = c;
+      cat.appendChild(o);
+    });
+    document.getElementById("addadhocbtn").onclick = () => {
+      const n = document.getElementById("adhocname").value;
+      const p = document.getElementById("adhocpoints").value;
+      const c = document.getElementById("adhoccat").value;
+      if (!n.trim()){ toast("请填任务名称"); return; }
+      addAdhoc(n, p, c);
+      document.getElementById("adhocname").value = "";
+      document.getElementById("adhocpoints").value = "";
+      toast("已添加");
+    };
+
+    document.getElementById("exportbtn").onclick = exportExcel;
+    document.getElementById("newweekbtn").onclick = newWeek;
+
+    document.getElementById("btn-pickweek").onclick = openWeekPicker;
+    document.getElementById("weekpicker").onchange = e => onWeekPicked(e.target.value);
+
+    document.getElementById("sheet-close").onclick = closePicker;
+    document.getElementById("sheet-backdrop").onclick = closePicker;
+
+    if ("serviceWorker" in navigator){
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW reg failed:", err));
+      });
+    }
+  }
+
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+})();
+</script>
+</body>
+</html>
