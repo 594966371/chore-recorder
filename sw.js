@@ -1,6 +1,6 @@
 // 家务打卡 PWA — Service Worker
 // bump CACHE version to force update on all clients
-const CACHE = "chore-recorder-v4";
+const CACHE = "chore-recorder-v5";
 const CORE = [
   "./",
   "./index.html",
@@ -13,7 +13,9 @@ const CDN_XLSX = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js
 self.addEventListener("install", (e) => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    await cache.addAll(CORE);
+    // cache:"reload" bypasses the browser HTTP cache (GitHub Pages max-age=600),
+    // otherwise a new SW can store a stale index.html.
+    await cache.addAll(CORE.map(u => new Request(u, { cache: "reload" })));
     try { await cache.add(CDN_XLSX); } catch (_) { /* offline install fallback */ }
   })());
   self.skipWaiting();
@@ -34,7 +36,24 @@ self.addEventListener("fetch", (e) => {
   const url = new URL(req.url);
   const sameOrigin = url.origin === self.location.origin;
 
-  // App shell: cache-first, fall back to network, fall back to index.html
+  // Pages (HTML): network-first so updates show up right away; cache when offline.
+  if (sameOrigin && (req.mode === "navigate" || url.pathname.endsWith(".html") || url.pathname.endsWith("/"))) {
+    e.respondWith((async () => {
+      try {
+        const res = await fetch(req, { cache: "no-store" });
+        if (res.ok) {
+          const cache = await caches.open(CACHE);
+          cache.put("./index.html", res.clone());
+        }
+        return res;
+      } catch (_) {
+        return (await caches.match("./index.html")) || (await caches.match(req, { ignoreSearch: true })) || Response.error();
+      }
+    })());
+    return;
+  }
+
+  // Other app files (icons, manifest): cache-first, fall back to network
   if (sameOrigin) {
     e.respondWith((async () => {
       const cached = await caches.match(req, { ignoreSearch: true });

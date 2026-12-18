@@ -1384,7 +1384,17 @@
 
     if ("serviceWorker" in navigator){
       window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").catch(err => console.warn("SW reg failed:", err));
+        navigator.serviceWorker.register("sw.js", { updateViaCache: "none" })
+          .then(reg => reg.update())
+          .catch(err => console.warn("SW reg failed:", err));
+        // When a new version takes over, reload once so the new page shows.
+        const hadController = !!navigator.serviceWorker.controller;
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (!hadController || reloaded) return;
+          reloaded = true;
+          location.reload();
+        });
       });
     }
   }
