@@ -12,6 +12,7 @@
 <title>家务打卡</title>
 <style>
   :root{
+    --listw:min(42vw, 460px);
     --navy:#1F3A5F; --navy2:#33567F; --teal:#2A7DA8;
     --ink:#2b3138; --muted:#7a828c;
     --line:#dfe4ea; --bg:#f4f6f9; --card:#ffffff;
@@ -330,6 +331,28 @@
   .placebar-btns{display:flex;gap:8px}
   .placebar-btns .btn{flex:1}
   .sheet-footer.hidden{display:none}
+  /* iPad split view: list on the left, details panel on the right */
+  .tr-done{display:none;font-size:12px;font-weight:700;color:var(--teal);white-space:nowrap}
+  .tr-info{font-size:13px;color:var(--muted);padding:10px 4px 0;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .panel-home{text-align:center;color:var(--muted);padding:60px 20px;font-size:15px;line-height:1.8}
+  .panel-home .ph-icon{font-size:40px;margin-bottom:8px}
+  body.split main#content{width:var(--listw)}
+  body.split #sheet{
+    display:block;position:fixed;left:var(--listw);right:0;
+    top:var(--toph,110px);bottom:calc(57px + env(safe-area-inset-bottom));
+    max-height:none;border-radius:0;border-left:1px solid var(--line);
+    box-shadow:-2px 0 10px rgba(20,30,50,.04);animation:none;z-index:20;padding:0 8px 24px;
+  }
+  body.split.placing #sheet{bottom:calc(110px + env(safe-area-inset-bottom))}
+  body.split #sheet-backdrop{display:none}
+  body.split .sheet-handle{display:none}
+  body.split .sheet-header{padding-top:16px}
+  body.split .sheet-header h3{font-size:19px}
+  body.split .taskrow .tr-chips{display:none}
+  body.split .taskrow .tr-done{display:inline}
+  body.split .taskrow.selected{box-shadow:0 0 0 2px var(--teal);background:#f3f9fc}
+  body.split #fab{right:auto;left:calc(var(--listw) - 150px)}
+  body.split #toast{left:calc(var(--listw) / 2)}
   .picker-sec{font-size:12px;font-weight:700;color:var(--muted);margin:14px 4px 2px;letter-spacing:1px}
   .chip-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
   .tr-chips{align-items:center}
@@ -472,6 +495,8 @@
   // Non-null while the user is dragging a task into a slot.
   // { task, isNew, period, index }
   let placing = null;
+  // What the details panel / sheet is showing: { type: "picker"|"form", task } or null.
+  let panel = null;
 
   const DEFAULT_TASKS = [
     ["AM","做早饭",7,"做饭"], ["AM","穿衣服",3,"孩子"],
@@ -622,7 +647,10 @@
       const btn = document.createElement("button");
       btn.className = "day-pill" + (d === ui.currentDay ? " active" : "") + (iso === today ? " today" : "");
       btn.innerHTML = `<div class="dp-d">${DAYS_SHORT[d]}</div><div class="dp-n">${iso.slice(5)}</div>`;
-      btn.onclick = () => { ui.currentDay = d; saveUi(); renderHeader(); renderToday(); };
+      btn.onclick = () => {
+        ui.currentDay = d; saveUi(); renderHeader(); renderToday();
+        if (panel && panel.type === "picker" && isSplit()) openPicker(panel.task, d);
+      };
       pills.appendChild(btn);
     }
   }
@@ -665,6 +693,13 @@
       ? `<span class="chip-sep"></span>${kidTags(kids)}`
       : `<span class="chip-sep"></span><span class="chip-plus">＋ 孩子</span>`;
     row.innerHTML = taskRowInner(t, chips + kidsHtml);
+    if (ppl.length){
+      const done = document.createElement("span");
+      done.className = "tr-done";
+      done.textContent = "✓ " + ppl.join("·");
+      row.querySelector(".tr-cat").before(done);
+    }
+    if (panel && panel.task && panel.task.id === t.id) row.classList.add("selected");
     row.onclick = () => { if (!placing) openPicker(t, dayIdx); };
     return row;
   }
@@ -720,7 +755,9 @@
   // ---- bottom sheet (shared by picker + task form) ----
   function openSheet(title, rightLabel, footerText){
     document.getElementById("sheet-title").textContent = title;
-    document.getElementById("sheet-close").textContent = rightLabel;
+    const closeBtn = document.getElementById("sheet-close");
+    closeBtn.textContent = rightLabel || "";
+    closeBtn.style.visibility = rightLabel ? "visible" : "hidden";
     const footer = document.getElementById("sheet-footer");
     document.getElementById("sheet-footer-text").textContent = footerText || "";
     footer.classList.toggle("hidden", !footerText);
@@ -731,8 +768,43 @@
     return body;
   }
   function closeSheet(){
+    panel = null;
+    if (isSplit()){ showPanelHome(); renderToday(); return; }
     document.getElementById("sheet").classList.add("hidden");
     document.getElementById("sheet-backdrop").classList.add("hidden");
+    renderToday();
+  }
+
+  // ---- split layout (iPad / wide screens, 今日 tab only) ----
+  const WIDE = window.matchMedia("(min-width: 768px)");
+  function isSplit(){ return document.body.classList.contains("split"); }
+  function showPanelHome(){
+    panel = null;
+    const body = openSheet(placing ? "调整位置" : "任务详情", "", "");
+    body.innerHTML = placing
+      ? `<div class="panel-home"><div class="ph-icon">↕</div>按住左边的虚线任务，拖到想放的位置，<br>然后点下方「✓ 放在这里」。</div>`
+      : `<div class="panel-home"><div class="ph-icon">👈</div>点左边的任务<br>在这里选择完成人和孩子、编辑任务。</div>`;
+  }
+  function applyLayout(){
+    const split = WIDE.matches && ui.view === "today";
+    const was = isSplit();
+    document.body.classList.toggle("split", split);
+    const top = document.getElementById("top");
+    document.documentElement.style.setProperty("--toph", top.getBoundingClientRect().height + "px");
+    if (split && !was){
+      document.getElementById("sheet-backdrop").classList.add("hidden");
+      if (panel && panel.type === "picker") openPicker(panel.task, ui.currentDay);
+      else if (!panel) showPanelHome();
+    } else if (!split && was){
+      // Leaving split: drop the docked panel (re-open as a sheet only if a task was open).
+      document.getElementById("sheet").classList.add("hidden");
+      document.getElementById("sheet-backdrop").classList.add("hidden");
+      if (panel && ui.view === "today" && !placing){
+        const pnl = panel;
+        if (pnl.type === "picker") openPicker(pnl.task, ui.currentDay);
+        else openTaskForm(pnl.task);
+      } else panel = null;
+    }
     renderToday();
   }
 
@@ -743,7 +815,17 @@
       switchView("more");
       return;
     }
+    panel = { type: "picker", task };
     const body = openSheet(task.name, "完成", SHOW_SCORES ? "多选 = 平分该项分值" : "");
+    const info = [];
+    if (task.time) info.push(`<span class="tr-time" style="font-size:13px;font-weight:700;color:var(--navy);background:#e8eef6;border-radius:6px;padding:2px 7px">${escapeHtml(task.time)}</span>`);
+    if (task.duration) info.push(`<span>⏱ ${fmtDur(task.duration)}</span>`);
+    info.push(`<span style="color:${CAT_COLOR[task.category] || '#666'};font-weight:600">${escapeHtml(task.category || '其他')}</span>`);
+    info.push(`<span>· ${DAYS[dayIdx]} ${addDays(state.week, dayIdx).slice(5)}</span>`);
+    const infoEl = document.createElement("div");
+    infoEl.className = "tr-info";
+    infoEl.innerHTML = info.join("");
+    body.appendChild(infoEl);
     const current = cellPeople(task.id, dayIdx).slice();
     const h1 = document.createElement("div");
     h1.className = "picker-sec"; h1.textContent = "完成人";
@@ -758,6 +840,7 @@
       `;
       row.onclick = () => {
         toggleCell(task.id, dayIdx, n);
+        renderToday();
         row.classList.toggle("checked");
       };
       body.appendChild(row);
@@ -778,7 +861,7 @@
         b.style.background = on ? KID_COLOR[k] : "#fff";
         b.style.borderColor = on ? KID_COLOR[k] : "";
       };
-      b.onclick = () => { toggleKid(task, dayIdx, k); paint(); };
+      b.onclick = () => { toggleKid(task, dayIdx, k); paint(); renderToday(); };
       paint();
       kidsBox.appendChild(b);
     });
@@ -799,6 +882,8 @@
       : { name: task.name, category: task.category || "其他", time: task.time || "",
           duration: Number(task.duration) || 0, kids: (task.kids || []).slice() };
 
+    panel = { type: "form", task: task || null };
+    if (isSplit()) renderToday();
     const body = openSheet(isNew ? "新的每日任务" : "编辑任务", "取消", "");
     body.innerHTML = `
       <div class="f-label">任务名称</div>
@@ -925,7 +1010,7 @@
       };
       body.appendChild(del);
     }
-    if (isNew) setTimeout(() => $("tf-name").focus(), 250);
+    if (isNew) setTimeout(() => { const n = document.getElementById("tf-name"); if (n) n.focus(); }, 250);
   }
 
   // ---- placement: drag a task into a slot ----
@@ -955,6 +1040,7 @@
     document.getElementById("placebar-hint").textContent =
       isNew ? `按住「${task.name}」拖到想放的位置` : `拖动「${task.name}」调整位置`;
     switchView("today");
+    if (isSplit()) showPanelHome();
     renderToday();
     const el = document.querySelector(".taskrow.draft");
     if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -964,6 +1050,7 @@
     placing = null;
     document.body.classList.remove("placing");
     document.getElementById("placebar").classList.add("hidden");
+    if (isSplit()) showPanelHome();
     renderToday();
   }
 
@@ -1309,6 +1396,8 @@
     if (v === "week") renderWeek();
     document.getElementById("fab").classList.toggle("hidden", v !== "today");
     if (v === "more"){ renderRoster(); renderTweaks(); }
+    if (v !== "today" && isSplit()) panel = null;
+    applyLayout();
   }
 
   // ---- utils ----
@@ -1379,6 +1468,9 @@
     document.getElementById("sheet-backdrop").onclick = closeSheet;
 
     document.getElementById("fab").onclick = () => openTaskForm(null);
+    WIDE.addEventListener ? WIDE.addEventListener("change", applyLayout) : WIDE.addListener(applyLayout);
+    window.addEventListener("resize", applyLayout);
+    applyLayout();
     document.getElementById("place-cancel").onclick = endPlacing;
     document.getElementById("place-ok").onclick = confirmPlacing;
 
