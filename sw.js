@@ -1,6 +1,6 @@
 // 家务打卡 PWA — Service Worker
 // bump CACHE version to force update on all clients
-const CACHE = "chore-recorder-v3";
+const CACHE = "chore-recorder-v4";
 const CORE = [
   "./",
   "./index.html",

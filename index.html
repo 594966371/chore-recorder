@@ -330,6 +330,10 @@
   .placebar-btns{display:flex;gap:8px}
   .placebar-btns .btn{flex:1}
   .sheet-footer.hidden{display:none}
+  .picker-sec{font-size:12px;font-weight:700;color:var(--muted);margin:14px 4px 2px;letter-spacing:1px}
+  .chip-sep{width:1px;align-self:stretch;background:var(--line);margin:0 2px}
+  .tr-chips{align-items:center}
+  .tr-chips .kid-tag{font-size:12px;padding:2px 9px}
 
   /* Hidden date input trigger */
   #weekpicker{
@@ -538,6 +542,7 @@
     if (!state.people) state.people = [];
     if (!state.tasks || !state.tasks.length) state.tasks = freshTasks();
     if (!state.assign) state.assign = {};
+    if (!state.kidAssign) state.kidAssign = {};
     const maxId = state.tasks.reduce((m,t) => Math.max(m, parseInt(String(t.id).slice(1)) || 0), 0);
     uid = maxId + 1;
   }
@@ -553,6 +558,26 @@
     const i = arr.indexOf(name);
     if (i >= 0) arr.splice(i, 1); else arr.push(name);
     saveState();
+  }
+
+  // ---- kids per task per day (defaults to the task's kids, else both) ----
+  function cellKids(t, day){
+    const v = state.kidAssign && state.kidAssign[t.id] && state.kidAssign[t.id][day];
+    if (Array.isArray(v)) return v;
+    return Array.isArray(t.kids) ? t.kids : KIDS.slice();
+  }
+  function toggleKid(t, day, k){
+    if (!state.kidAssign) state.kidAssign = {};
+    if (!state.kidAssign[t.id]) state.kidAssign[t.id] = {};
+    const arr = cellKids(t, day).slice();
+    const i = arr.indexOf(k);
+    if (i >= 0) arr.splice(i, 1); else arr.push(k);
+    state.kidAssign[t.id][day] = KIDS.filter(x => arr.includes(x));
+    saveState();
+  }
+  function kidTags(kids){
+    return kids.map(k =>
+      `<span class="kid-tag" style="color:${KID_COLOR[k] || '#666'}">${escapeHtml(k)}</span>`).join("");
   }
 
   // ---- scoring ----
@@ -611,13 +636,11 @@
     return m ? `${h}小时${m}分` : `${h}小时`;
   }
 
-  function taskRowInner(t, chipsHtml){
+  function taskRowInner(t, chipsHtml, kidsInMeta){
     const time = t.time ? `<span class="tr-time">${escapeHtml(t.time)}</span>` : "";
     const meta = [];
     if (t.duration) meta.push(`<span>⏱ ${fmtDur(t.duration)}</span>`);
-    (t.kids || []).forEach(k => {
-      meta.push(`<span class="kid-tag" style="color:${KID_COLOR[k] || '#666'}">${escapeHtml(k)}</span>`);
-    });
+    if (kidsInMeta) meta.push(kidTags(Array.isArray(t.kids) ? t.kids : KIDS));
     return `
       <div class="tr-top">
         ${time}
@@ -637,7 +660,11 @@
     const chips = ppl.length
       ? ppl.map(n => `<span class="chip" style="background:${colorFor(n)}">${escapeHtml(n)}</span>`).join("")
       : `<span class="chip-plus">＋ 选择完成人</span>`;
-    row.innerHTML = taskRowInner(t, chips);
+    const kids = cellKids(t, dayIdx);
+    const kidsHtml = kids.length
+      ? `<span class="chip-sep"></span>${kidTags(kids)}`
+      : `<span class="chip-sep"></span><span class="chip-plus">＋ 孩子</span>`;
+    row.innerHTML = taskRowInner(t, chips + kidsHtml);
     row.onclick = () => { if (!placing) openPicker(t, dayIdx); };
     return row;
   }
@@ -646,7 +673,7 @@
     const row = document.createElement("div");
     row.className = "taskrow draft";
     row.innerHTML = taskRowInner(t,
-      `<span class="drag-handle">☰</span><span class="drag-hint">按住拖动到合适的位置</span>`);
+      `<span class="drag-handle">☰</span><span class="drag-hint">按住拖动到合适的位置</span>`, true);
     bindDrag(row);
     return row;
   }
@@ -718,6 +745,9 @@
     }
     const body = openSheet(task.name, "完成", SHOW_SCORES ? "多选 = 平分该项分值" : "");
     const current = cellPeople(task.id, dayIdx).slice();
+    const h1 = document.createElement("div");
+    h1.className = "picker-sec"; h1.textContent = "完成人";
+    body.appendChild(h1);
     state.people.forEach(n => {
       const row = document.createElement("div");
       row.className = "picker-row" + (current.includes(n) ? " checked" : "");
@@ -732,6 +762,27 @@
       };
       body.appendChild(row);
     });
+    const h2 = document.createElement("div");
+    h2.className = "picker-sec"; h2.textContent = "给哪个孩子";
+    body.appendChild(h2);
+    const kidsBox = document.createElement("div");
+    kidsBox.className = "kid-toggles";
+    KIDS.forEach(k => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "kid-toggle";
+      b.innerHTML = `<span class="kt-box">✓</span>${escapeHtml(k)}`;
+      const paint = () => {
+        const on = cellKids(task, dayIdx).includes(k);
+        b.classList.toggle("on", on);
+        b.style.background = on ? KID_COLOR[k] : "#fff";
+        b.style.borderColor = on ? KID_COLOR[k] : "";
+      };
+      b.onclick = () => { toggleKid(task, dayIdx, k); paint(); };
+      paint();
+      kidsBox.appendChild(b);
+    });
+    body.appendChild(kidsBox);
     const edit = document.createElement("button");
     edit.className = "btn ghost block";
     edit.textContent = "✎ 编辑任务（时间 / 时长 / 孩子 / 位置）";
@@ -763,7 +814,7 @@
         <input type="number" id="tf-dur" min="0" step="5" placeholder="自定义分钟数" inputmode="numeric">
         <span class="muted">分钟</span>
       </div>
-      <div class="f-label">给哪个孩子</div>
+      <div class="f-label">默认给哪个孩子（每天打卡时可改）</div>
       <div class="kid-toggles" id="tf-kids"></div>
       <div class="f-label">类别</div>
       <select id="tf-cat" style="width:100%">${CATS.map(c => `<option value="${c}">${c}</option>`).join("")}</select>
@@ -867,6 +918,7 @@
         if (!confirm(`删除「${task.name}」？本周该任务的打卡记录也会清除。`)) return;
         state.tasks = state.tasks.filter(x => x.id !== task.id);
         delete state.assign[task.id];
+        if (state.kidAssign) delete state.kidAssign[task.id];
         saveState();
         closeSheet(); renderTweaks();
         toast("已删除");
@@ -1090,6 +1142,7 @@
         if (!confirm(`删除「${t.name}」？`)) return;
         state.tasks = state.tasks.filter(x => x.id !== t.id);
         delete state.assign[t.id];
+        if (state.kidAssign) delete state.kidAssign[t.id];
         saveState();
         renderTweaks();
         renderToday();
@@ -1208,6 +1261,7 @@
   function newWeek(){
     if (!confirm("开始新的一周？建议先「导出本周 Excel」备份。\n将清空所有打卡记录（成员和任务保留，临时任务会移除）。")) return;
     state.assign = {};
+    state.kidAssign = {};
     state.tasks = state.tasks.filter(t => !t.adhoc);
     state.week = thisMonday();
     ui.currentDay = (new Date().getDay() + 6) % 7;
