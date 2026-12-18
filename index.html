@@ -239,7 +239,7 @@
 
   /* Toast */
   #toast{
-    position:fixed;bottom:84px;left:50%;
+    position:fixed;bottom:calc(136px + env(safe-area-inset-bottom));left:50%;
     transform:translateX(-50%) translateY(10px);
     background:rgba(30,40,55,.94);color:#fff;
     padding:10px 20px;border-radius:22px;font-size:14px;
@@ -247,6 +247,89 @@
     max-width:88vw;text-align:center;
   }
   #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+  /* Task meta: time / duration / kids */
+  .taskrow .tr-time{
+    font-size:13px;font-weight:700;color:var(--navy);background:#e8eef6;
+    border-radius:6px;padding:2px 7px;font-variant-numeric:tabular-nums;
+  }
+  .tr-meta{display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+  .kid-tag{
+    font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;
+    border:1px solid currentColor;
+  }
+
+  /* Floating add button */
+  #fab{
+    position:fixed;right:16px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:35;
+    background:var(--teal);color:#fff;border:none;border-radius:999px;
+    padding:12px 18px;font-size:15px;font-weight:700;cursor:pointer;
+    box-shadow:0 4px 14px rgba(42,125,168,.4);
+  }
+  #fab.hidden{display:none}
+
+  /* Task form */
+  .f-label{font-size:12px;font-weight:700;color:var(--muted);margin:14px 0 6px}
+  .f-label:first-child{margin-top:8px}
+  .f-row{display:flex;gap:8px;align-items:center}
+  .f-row input{flex:1;min-width:0}
+  input[type=time]{
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;
+    background:#fff;color:var(--ink);font-size:15px;min-height:44px;
+    -webkit-appearance:none;appearance:none;
+  }
+  .seg{display:flex;gap:6px;flex-wrap:wrap}
+  .seg button{
+    border:1px solid var(--line);background:#fff;border-radius:999px;
+    padding:7px 12px;font-size:14px;color:var(--ink);cursor:pointer;
+  }
+  .seg button.on{background:var(--teal);border-color:var(--teal);color:#fff}
+  .kid-toggles{display:flex;gap:8px}
+  .kid-toggle{
+    flex:1;display:flex;align-items:center;justify-content:center;gap:8px;
+    border:2px solid var(--line);background:#fff;border-radius:12px;
+    padding:12px;font-size:15px;font-weight:700;color:var(--muted);cursor:pointer;
+  }
+  .kid-toggle .kt-box{
+    width:20px;height:20px;border-radius:6px;border:2px solid var(--line);
+    display:flex;align-items:center;justify-content:center;font-size:12px;color:transparent;
+  }
+  .kid-toggle.on{color:#fff}
+  .kid-toggle.on .kt-box{border-color:#fff;color:#fff}
+  .f-actions{display:flex;gap:8px;margin-top:18px}
+  .f-actions .btn{flex:1}
+
+  /* Placement (drag new task into a slot) */
+  body.placing #bottomnav, body.placing #fab{display:none}
+  body.placing main#content{padding-bottom:calc(130px + env(safe-area-inset-bottom))}
+  body.placing .taskrow:not(.draft){opacity:.55;cursor:default}
+  .taskrow.draft{
+    border:2px dashed var(--teal);background:#f0f8fc;
+    touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;
+    -webkit-touch-callout:none;
+  }
+  .taskrow.draft .drag-hint{font-size:12px;color:var(--teal);font-weight:600}
+  .taskrow.draft .drag-handle{font-size:20px;color:var(--teal);line-height:1}
+  .taskrow.draft.lifted{
+    position:fixed;z-index:70;margin:0;cursor:grabbing;
+    box-shadow:0 10px 28px rgba(20,30,50,.28);transform:scale(1.03);
+  }
+  .drop-ph{
+    border:2px dashed var(--teal);border-radius:12px;margin-bottom:8px;
+    background:rgba(42,125,168,.08);
+  }
+  .sec-empty{font-size:12px;color:#b0b8c4;padding:4px 4px 10px}
+  .sec-list:has(.drop-ph) .sec-empty, .sec-list:has(.draft) .sec-empty{display:none}
+  #placebar{
+    position:fixed;left:0;right:0;bottom:0;z-index:45;background:#fff;
+    border-top:1px solid var(--line);box-shadow:0 -4px 12px rgba(0,0,0,.08);
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+  }
+  #placebar.hidden{display:none}
+  .placebar-hint{font-size:13px;color:var(--muted);text-align:center;margin-bottom:8px}
+  .placebar-btns{display:flex;gap:8px}
+  .placebar-btns .btn{flex:1}
+  .sheet-footer.hidden{display:none}
 
   /* Hidden date input trigger */
   #weekpicker{
@@ -288,8 +371,8 @@
     </div>
 
     <div class="card">
-      <h3>本周任务与分值</h3>
-      <p class="muted">直接改分值/类别即可；「其他」区的任务可删除。</p>
+      <h3 id="tweaks-title">本周任务与分值</h3>
+      <p class="muted" id="tweaks-hint">直接改分值/类别即可；「其他」区的任务可删除。</p>
       <div id="tasktweaks"></div>
     </div>
 
@@ -346,8 +429,18 @@
     <button id="sheet-close">完成</button>
   </div>
   <div class="sheet-body" id="sheet-body"></div>
-  <div class="sheet-footer">
-    <p class="muted">多选 = 平分该项分值</p>
+  <div class="sheet-footer" id="sheet-footer">
+    <p class="muted" id="sheet-footer-text"></p>
+  </div>
+</div>
+
+<button id="fab">＋ 新任务</button>
+
+<div id="placebar" class="hidden">
+  <div class="placebar-hint" id="placebar-hint">按住虚线任务，拖到想放的位置</div>
+  <div class="placebar-btns">
+    <button class="btn ghost" id="place-cancel">取消</button>
+    <button class="btn primary" id="place-ok">✓ 放在这里</button>
   </div>
 </div>
 
@@ -364,6 +457,17 @@
     "孩子":"#A87CC8","用餐":"#C96A52","其他":"#7a828c"
   };
   const PALETTE = ["#2A7DA8","#C96A52","#6FAE6A","#A87CC8","#E0A53C","#4C9F9E","#B04E70","#5C7CBF"];
+
+  // Scores are hidden in this version; flip to true to bring back points + 本周 tab.
+  const SHOW_SCORES = false;
+  const KIDS = ["Aiden","Lucas"];
+  const KID_COLOR = { "Aiden":"#4C9F9E", "Lucas":"#B04E70" };
+  const PERIODS = [["AM","上午"],["PM","下午"],["其他","其他"]];
+  const DUR_PRESETS = [5,10,15,20,30,45,60,90];
+
+  // Non-null while the user is dragging a task into a slot.
+  // { task, isNew, period, index }
+  let placing = null;
 
   const DEFAULT_TASKS = [
     ["AM","做早饭",7,"做饭"], ["AM","穿衣服",3,"孩子"],
@@ -499,41 +603,110 @@
   }
 
   // ---- rendering: today ----
+  function fmtDur(min){
+    min = Number(min) || 0;
+    if (!min) return "";
+    if (min < 60) return `${min}分钟`;
+    const h = Math.floor(min / 60), m = min % 60;
+    return m ? `${h}小时${m}分` : `${h}小时`;
+  }
+
+  function taskRowInner(t, chipsHtml){
+    const time = t.time ? `<span class="tr-time">${escapeHtml(t.time)}</span>` : "";
+    const meta = [];
+    if (t.duration) meta.push(`<span>⏱ ${fmtDur(t.duration)}</span>`);
+    (t.kids || []).forEach(k => {
+      meta.push(`<span class="kid-tag" style="color:${KID_COLOR[k] || '#666'}">${escapeHtml(k)}</span>`);
+    });
+    return `
+      <div class="tr-top">
+        ${time}
+        <span class="tr-name">${escapeHtml(t.name)}</span>
+        <span class="tr-cat" style="color:${CAT_COLOR[t.category] || '#666'}">${escapeHtml(t.category || '其他')}</span>
+        ${SHOW_SCORES ? `<span class="tr-pts">${t.points}分</span>` : ""}
+      </div>
+      ${meta.length ? `<div class="tr-meta">${meta.join("")}</div>` : ""}
+      <div class="tr-chips">${chipsHtml}</div>
+    `;
+  }
+
+  function buildTaskRow(t, dayIdx){
+    const row = document.createElement("div");
+    row.className = "taskrow";
+    const ppl = cellPeople(t.id, dayIdx).filter(n => state.people.includes(n));
+    const chips = ppl.length
+      ? ppl.map(n => `<span class="chip" style="background:${colorFor(n)}">${escapeHtml(n)}</span>`).join("")
+      : `<span class="chip-plus">＋ 选择完成人</span>`;
+    row.innerHTML = taskRowInner(t, chips);
+    row.onclick = () => { if (!placing) openPicker(t, dayIdx); };
+    return row;
+  }
+
+  function buildDraftRow(t){
+    const row = document.createElement("div");
+    row.className = "taskrow draft";
+    row.innerHTML = taskRowInner(t,
+      `<span class="drag-handle">☰</span><span class="drag-hint">按住拖动到合适的位置</span>`);
+    bindDrag(row);
+    return row;
+  }
+
   function renderToday(){
     const groups = document.getElementById("taskgroups");
     groups.innerHTML = "";
     const dayIdx = ui.currentDay;
     let any = false;
-    [["AM","上午"],["PM","下午"],["其他","其他"]].forEach(([period, label]) => {
-      const list = state.tasks.filter(t => t.period === period);
-      if (!list.length) return;
+    PERIODS.forEach(([period, label]) => {
+      const list = state.tasks.filter(t => t.period === period && !(placing && t.id === placing.task.id));
+      const draftHere = placing && placing.period === period;
+      // While placing, show every section so the task can be dropped into an empty one.
+      if (!list.length && !placing) return;
       any = true;
+      const sec = document.createElement("div");
+      sec.className = "sec";
+      sec.dataset.period = period;
       const h = document.createElement("div");
       h.className = "section-header";
       h.textContent = label;
-      groups.appendChild(h);
-      list.forEach(t => {
-        const row = document.createElement("div");
-        row.className = "taskrow";
-        const ppl = cellPeople(t.id, dayIdx).filter(n => state.people.includes(n));
-        const chips = ppl.length
-          ? ppl.map(n => `<span class="chip" style="background:${colorFor(n)}">${escapeHtml(n)}</span>`).join("")
-          : `<span class="chip-plus">＋ 选择完成人</span>`;
-        row.innerHTML = `
-          <div class="tr-top">
-            <span class="tr-name">${escapeHtml(t.name)}</span>
-            <span class="tr-cat" style="color:${CAT_COLOR[t.category] || '#666'}">${escapeHtml(t.category || '其他')}</span>
-            <span class="tr-pts">${t.points}分</span>
-          </div>
-          <div class="tr-chips">${chips}</div>
-        `;
-        row.onclick = () => openPicker(t, dayIdx);
-        groups.appendChild(row);
+      const lst = document.createElement("div");
+      lst.className = "sec-list";
+      list.forEach((t, i) => {
+        if (draftHere && placing.index === i) lst.appendChild(buildDraftRow(placing.task));
+        lst.appendChild(buildTaskRow(t, dayIdx));
       });
+      if (draftHere && placing.index >= list.length) lst.appendChild(buildDraftRow(placing.task));
+      if (!list.length){
+        const e = document.createElement("div");
+        e.className = "sec-empty";
+        e.textContent = "（空 · 可拖到这里）";
+        lst.appendChild(e);
+      }
+      sec.appendChild(h);
+      sec.appendChild(lst);
+      groups.appendChild(sec);
     });
     if (!any){
-      groups.innerHTML = '<div class="empty-hint">还没有任务。到「更多」里添加。</div>';
+      groups.innerHTML = '<div class="empty-hint">还没有任务。点右下角「＋ 新任务」添加。</div>';
     }
+  }
+
+  // ---- bottom sheet (shared by picker + task form) ----
+  function openSheet(title, rightLabel, footerText){
+    document.getElementById("sheet-title").textContent = title;
+    document.getElementById("sheet-close").textContent = rightLabel;
+    const footer = document.getElementById("sheet-footer");
+    document.getElementById("sheet-footer-text").textContent = footerText || "";
+    footer.classList.toggle("hidden", !footerText);
+    const body = document.getElementById("sheet-body");
+    body.innerHTML = "";
+    document.getElementById("sheet").classList.remove("hidden");
+    document.getElementById("sheet-backdrop").classList.remove("hidden");
+    return body;
+  }
+  function closeSheet(){
+    document.getElementById("sheet").classList.add("hidden");
+    document.getElementById("sheet-backdrop").classList.add("hidden");
+    renderToday();
   }
 
   // ---- picker ----
@@ -543,11 +716,7 @@
       switchView("more");
       return;
     }
-    const sheet = document.getElementById("sheet");
-    const backdrop = document.getElementById("sheet-backdrop");
-    const body = document.getElementById("sheet-body");
-    document.getElementById("sheet-title").textContent = task.name;
-    body.innerHTML = "";
+    const body = openSheet(task.name, "完成", SHOW_SCORES ? "多选 = 平分该项分值" : "");
     const current = cellPeople(task.id, dayIdx).slice();
     state.people.forEach(n => {
       const row = document.createElement("div");
@@ -563,13 +732,291 @@
       };
       body.appendChild(row);
     });
-    sheet.classList.remove("hidden");
-    backdrop.classList.remove("hidden");
+    const edit = document.createElement("button");
+    edit.className = "btn ghost block";
+    edit.textContent = "✎ 编辑任务（时间 / 时长 / 孩子 / 位置）";
+    edit.style.marginTop = "12px";
+    edit.onclick = () => openTaskForm(task);
+    body.appendChild(edit);
   }
-  function closePicker(){
-    document.getElementById("sheet").classList.add("hidden");
-    document.getElementById("sheet-backdrop").classList.add("hidden");
+
+  // ---- task form (new / edit) ----
+  function openTaskForm(task){
+    const isNew = !task;
+    const d = isNew
+      ? { name: "", category: "其他", time: "", duration: 0, kids: KIDS.slice() }
+      : { name: task.name, category: task.category || "其他", time: task.time || "",
+          duration: Number(task.duration) || 0, kids: (task.kids || []).slice() };
+
+    const body = openSheet(isNew ? "新的每日任务" : "编辑任务", "取消", "");
+    body.innerHTML = `
+      <div class="f-label">任务名称</div>
+      <input type="text" id="tf-name" style="width:100%" placeholder="如：练钢琴、整理书包">
+      <div class="f-label">时间（几点）</div>
+      <div class="f-row">
+        <input type="time" id="tf-time" style="flex:1">
+        <button class="btn ghost" id="tf-time-clear" type="button">不设</button>
+      </div>
+      <div class="f-label">时长</div>
+      <div class="seg" id="tf-dur-seg"></div>
+      <div class="f-row" style="margin-top:8px">
+        <input type="number" id="tf-dur" min="0" step="5" placeholder="自定义分钟数" inputmode="numeric">
+        <span class="muted">分钟</span>
+      </div>
+      <div class="f-label">给哪个孩子</div>
+      <div class="kid-toggles" id="tf-kids"></div>
+      <div class="f-label">类别</div>
+      <select id="tf-cat" style="width:100%">${CATS.map(c => `<option value="${c}">${c}</option>`).join("")}</select>
+      <div class="f-actions" id="tf-actions"></div>
+    `;
+    const $ = id => body.querySelector("#" + id);
+    $("tf-name").value = d.name;
+    $("tf-time").value = d.time;
+    $("tf-cat").value = d.category;
+    $("tf-dur").value = d.duration || "";
+    $("tf-time-clear").onclick = () => { $("tf-time").value = ""; };
+
+    const seg = $("tf-dur-seg");
+    const paintSeg = () => {
+      const v = Number($("tf-dur").value) || 0;
+      seg.querySelectorAll("button").forEach(b => b.classList.toggle("on", Number(b.dataset.v) === v));
+    };
+    DUR_PRESETS.forEach(m => {
+      const b = document.createElement("button");
+      b.type = "button"; b.dataset.v = m; b.textContent = fmtDur(m);
+      b.onclick = () => {
+        const cur = Number($("tf-dur").value) || 0;
+        $("tf-dur").value = cur === m ? "" : m;   // tap again to clear
+        paintSeg();
+      };
+      seg.appendChild(b);
+    });
+    $("tf-dur").oninput = paintSeg;
+    paintSeg();
+
+    const kidsBox = $("tf-kids");
+    KIDS.forEach(k => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "kid-toggle";
+      b.innerHTML = `<span class="kt-box">✓</span>${escapeHtml(k)}`;
+      const paint = () => {
+        const on = d.kids.includes(k);
+        b.classList.toggle("on", on);
+        b.style.background = on ? KID_COLOR[k] : "#fff";
+        b.style.borderColor = on ? KID_COLOR[k] : "";
+      };
+      b.onclick = () => {
+        const i = d.kids.indexOf(k);
+        if (i >= 0) d.kids.splice(i, 1); else d.kids.push(k);
+        paint();
+      };
+      paint();
+      kidsBox.appendChild(b);
+    });
+
+    const collect = () => {
+      const name = $("tf-name").value.trim();
+      if (!name){ toast("请填任务名称"); $("tf-name").focus(); return null; }
+      return {
+        name,
+        time: $("tf-time").value || "",
+        duration: Math.max(0, Math.round(Number($("tf-dur").value) || 0)),
+        kids: KIDS.filter(k => d.kids.includes(k)),
+        category: $("tf-cat").value
+      };
+    };
+
+    const actions = $("tf-actions");
+    if (isNew){
+      const next = document.createElement("button");
+      next.className = "btn primary";
+      next.textContent = "下一步：拖到位置 →";
+      next.onclick = () => {
+        const v = collect(); if (!v) return;
+        const t = Object.assign({ id: newId(), period: "AM", points: 0, adhoc: false }, v);
+        closeSheet();
+        startPlacing(t, true);
+      };
+      actions.appendChild(next);
+    } else {
+      const move = document.createElement("button");
+      move.className = "btn ghost";
+      move.textContent = "↕ 调整位置";
+      move.onclick = () => {
+        const v = collect(); if (!v) return;
+        Object.assign(task, v); saveState();
+        closeSheet();
+        startPlacing(task, false);
+      };
+      const save = document.createElement("button");
+      save.className = "btn primary";
+      save.textContent = "保存";
+      save.onclick = () => {
+        const v = collect(); if (!v) return;
+        Object.assign(task, v); saveState();
+        closeSheet(); renderTweaks();
+        toast("已保存");
+      };
+      actions.appendChild(move);
+      actions.appendChild(save);
+      const del = document.createElement("button");
+      del.className = "btn danger block";
+      del.textContent = "删除这个任务";
+      del.onclick = () => {
+        if (!confirm(`删除「${task.name}」？本周该任务的打卡记录也会清除。`)) return;
+        state.tasks = state.tasks.filter(x => x.id !== task.id);
+        delete state.assign[task.id];
+        saveState();
+        closeSheet(); renderTweaks();
+        toast("已删除");
+      };
+      body.appendChild(del);
+    }
+    if (isNew) setTimeout(() => $("tf-name").focus(), 250);
+  }
+
+  // ---- placement: drag a task into a slot ----
+  function suggestSlot(t, isNew){
+    const inPeriod = p => state.tasks.filter(x => x.period === p && x.id !== t.id);
+    if (!isNew){
+      const idx = state.tasks.filter(x => x.period === t.period).findIndex(x => x.id === t.id);
+      return { period: t.period, index: Math.max(0, idx) };
+    }
+    if (!t.time) return { period: "AM", index: 0 };
+    // Start near tasks with a similar time; user can still drag anywhere.
+    const period = t.time < "12:00" ? "AM" : "PM";
+    const list = inPeriod(period);
+    let index = list.length;
+    const timed = list.map((x, i) => [x.time, i]).filter(([tm]) => tm);
+    if (timed.length){
+      const before = timed.filter(([tm]) => tm <= t.time);
+      index = before.length ? before[before.length - 1][1] + 1 : timed[0][1];
+    }
+    return { period, index };
+  }
+
+  function startPlacing(task, isNew){
+    placing = Object.assign({ task, isNew }, suggestSlot(task, isNew));
+    document.body.classList.add("placing");
+    document.getElementById("placebar").classList.remove("hidden");
+    document.getElementById("placebar-hint").textContent =
+      isNew ? `按住「${task.name}」拖到想放的位置` : `拖动「${task.name}」调整位置`;
+    switchView("today");
     renderToday();
+    const el = document.querySelector(".taskrow.draft");
+    if (el) el.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
+  function endPlacing(){
+    placing = null;
+    document.body.classList.remove("placing");
+    document.getElementById("placebar").classList.add("hidden");
+    renderToday();
+  }
+
+  // Where the draft currently sits in the DOM → {period, index}
+  function readDraftSlot(){
+    const card = document.querySelector(".taskrow.draft");
+    if (!card) return null;
+    const sec = card.closest(".sec");
+    const rows = [...sec.querySelectorAll(".taskrow")];
+    return { period: sec.dataset.period, index: rows.indexOf(card) };
+  }
+
+  function confirmPlacing(){
+    if (!placing) return;
+    const slot = readDraftSlot() || { period: placing.period, index: placing.index };
+    const t = placing.task;
+    const others = state.tasks.filter(x => x.id !== t.id);
+    t.period = slot.period;
+    const ordered = [];
+    PERIODS.forEach(([p]) => {
+      const list = others.filter(x => x.period === p);
+      if (p === slot.period) list.splice(slot.index, 0, t);
+      ordered.push(...list);
+    });
+    others.filter(x => !PERIODS.some(([p]) => p === x.period)).forEach(x => ordered.push(x));
+    state.tasks = ordered;
+    saveState();
+    const wasNew = placing.isNew;
+    endPlacing();
+    renderTweaks();
+    toast(wasNew ? `已添加「${t.name}」` : "位置已更新");
+  }
+
+  function bindDrag(card){
+    card.addEventListener("pointerdown", e => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      const r = card.getBoundingClientRect();
+      const offY = e.clientY - r.top;
+      const ph = document.createElement("div");
+      ph.className = "drop-ph";
+      ph.style.height = r.height + "px";
+      card.parentNode.insertBefore(ph, card);
+      card.classList.add("lifted");
+      card.style.width = r.width + "px";
+      card.style.left = r.left + "px";
+      card.style.top = r.top + "px";
+      try { card.setPointerCapture(e.pointerId); } catch (_) {}
+
+      let lastY = e.clientY, dragging = true;
+
+      const placePh = y => {
+        const secs = [...document.querySelectorAll("#taskgroups .sec")];
+        if (!secs.length) return;
+        let chosen = secs[0], idx = 0;
+        for (const sec of secs){
+          const hr = sec.querySelector(".section-header").getBoundingClientRect();
+          // Above the next section's header → still belongs to the previous section's end.
+          if (sec !== secs[0] && y < hr.top + hr.height / 2) break;
+          chosen = sec;
+          const rows = [...sec.querySelectorAll(".taskrow:not(.draft)")];
+          idx = rows.filter(row => {
+            const b = row.getBoundingClientRect();
+            return b.top + b.height / 2 < y;
+          }).length;
+        }
+        const lst = chosen.querySelector(".sec-list");
+        const rows = [...lst.querySelectorAll(".taskrow:not(.draft)")];
+        const ref = rows[idx] || null;
+        if (ref){ if (ph.nextSibling !== ref) lst.insertBefore(ph, ref); }
+        else if (ph.parentNode !== lst || ph !== lst.lastElementChild) lst.appendChild(ph);
+      };
+
+      const tick = () => {
+        if (!dragging) return;
+        const topB = document.getElementById("top").getBoundingClientRect().bottom;
+        const botB = document.getElementById("placebar").getBoundingClientRect().top || window.innerHeight;
+        let dy = 0;
+        if (lastY < topB + 60) dy = -Math.min(18, (topB + 60 - lastY) / 3);
+        else if (lastY > botB - 60) dy = Math.min(18, (lastY - (botB - 60)) / 3);
+        if (dy){ window.scrollBy(0, dy); placePh(lastY); }
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+
+      const move = ev => {
+        lastY = ev.clientY;
+        card.style.top = (ev.clientY - offY) + "px";
+        placePh(ev.clientY);
+      };
+      const up = () => {
+        dragging = false;
+        card.removeEventListener("pointermove", move);
+        card.removeEventListener("pointerup", up);
+        card.removeEventListener("pointercancel", up);
+        card.classList.remove("lifted");
+        card.style.width = card.style.left = card.style.top = "";
+        ph.replaceWith(card);
+        const slot = readDraftSlot();
+        if (slot && placing){ placing.period = slot.period; placing.index = slot.index; }
+      };
+      card.addEventListener("pointermove", move);
+      card.addEventListener("pointerup", up);
+      card.addEventListener("pointercancel", up);
+    });
   }
 
   // ---- more: roster ----
@@ -618,22 +1065,27 @@
     state.tasks.forEach(t => {
       const row = document.createElement("div");
       row.className = "tweak-row";
-      const nameCell = t.adhoc
-        ? `<input type="text" class="tw-name" value="${escapeHtml(t.name)}">`
-        : `<span class="tw-name">${escapeHtml(t.name)}</span>`;
+      const nameCell = `<input type="text" class="tw-name" value="${escapeHtml(t.name)}">`;
       row.innerHTML = `${nameCell}
-        <input type="number" min="0" class="tw-pts" value="${t.points}">
+        ${SHOW_SCORES ? `<input type="number" min="0" class="tw-pts" value="${t.points}">` : ''}
         <select class="tw-cat">${CATS.map(c => `<option value="${c}"${c===t.category?' selected':''}>${c}</option>`).join("")}</select>
-        ${t.adhoc ? '<button class="tw-del" title="删除">✕</button>' : ''}`;
+        <button class="tw-del tw-edit" title="编辑" style="color:var(--teal)">✎</button>
+        ${t.adhoc ? '<button class="tw-del tw-x" title="删除">✕</button>' : ''}`;
       const nInput = row.querySelector('input.tw-name');
-      if (nInput) nInput.onchange = () => { t.name = nInput.value.trim() || t.name; saveState(); renderToday(); };
-      row.querySelector('.tw-pts').onchange = e => {
+      if (nInput) nInput.onchange = () => {
+        const v = nInput.value.trim();
+        if (!v){ nInput.value = t.name; toast("名称不能为空"); return; }
+        t.name = v; saveState(); renderToday(); toast("已改名");
+      };
+      const pts = row.querySelector('.tw-pts');
+      if (pts) pts.onchange = e => {
         t.points = Number(e.target.value) || 0; saveState(); renderToday();
       };
+      row.querySelector('.tw-edit').onclick = () => openTaskForm(t);
       row.querySelector('.tw-cat').onchange = e => {
         t.category = e.target.value; saveState(); renderToday();
       };
-      const del = row.querySelector('.tw-del');
+      const del = row.querySelector('.tw-x');
       if (del) del.onclick = () => {
         if (!confirm(`删除「${t.name}」？`)) return;
         state.tasks = state.tasks.filter(x => x.id !== t.id);
@@ -792,6 +1244,7 @@
 
   // ---- view switch ----
   function switchView(v){
+    if (v === "week" && !SHOW_SCORES) v = "today";
     ui.view = v; saveUi();
     document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
     const target = document.getElementById("view-" + v);
@@ -800,6 +1253,7 @@
       b.classList.toggle("active", b.dataset.view === v);
     });
     if (v === "week") renderWeek();
+    document.getElementById("fab").classList.toggle("hidden", v !== "today");
     if (v === "more"){ renderRoster(); renderTweaks(); }
   }
 
@@ -822,6 +1276,12 @@
   // ---- init ----
   function init(){
     loadAll();
+    if (!SHOW_SCORES){
+      document.querySelector('#bottomnav button[data-view="week"]').style.display = "none";
+      document.getElementById("adhocpoints").style.display = "none";
+      document.getElementById("tweaks-title").textContent = "任务列表";
+      document.getElementById("tweaks-hint").textContent = "直接点名称即可改名；点 ✎ 编辑时间 / 时长 / 孩子 / 位置。";
+    }
     renderHeader();
     renderToday();
     switchView(ui.view || "today");
@@ -861,8 +1321,12 @@
     document.getElementById("btn-pickweek").onclick = openWeekPicker;
     document.getElementById("weekpicker").onchange = e => onWeekPicked(e.target.value);
 
-    document.getElementById("sheet-close").onclick = closePicker;
-    document.getElementById("sheet-backdrop").onclick = closePicker;
+    document.getElementById("sheet-close").onclick = closeSheet;
+    document.getElementById("sheet-backdrop").onclick = closeSheet;
+
+    document.getElementById("fab").onclick = () => openTaskForm(null);
+    document.getElementById("place-cancel").onclick = endPlacing;
+    document.getElementById("place-ok").onclick = confirmPlacing;
 
     if ("serviceWorker" in navigator){
       window.addEventListener("load", () => {
